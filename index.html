@@ -92,6 +92,7 @@ button:focus-visible{outline:3px solid #2b1a0e;outline-offset:2px}
     <div class="hero" id="hero"></div>
     <button class="go" id="startBtn">시작하기</button>
     <button class="go alt" id="rulesBtn2">규칙 보기</button>
+    <p style="text-align:center;font-size:13px;opacity:.6;margin:10px 0 0">v9</p>
   </div>
 </div>
 
@@ -491,7 +492,9 @@ $('helpClose').addEventListener('click', () => $('helpOv').hidden = true);
 moles = []; for (let p = 0; p < 2; p++) for (let k = 0; k < MOLES; k++) moles.push({id: moles.length, p, pos: START});
 holes = randomHoles(); turn = 0; phase = 'idle'; drawBoard();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai')) {
-  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+  try { navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !document.querySelector('#startOv[hidden]')) { reloaded = true; location.reload(); } }); } catch (e) {}
 }
 }
 </script>
