@@ -80,7 +80,7 @@ button:focus-visible{outline:3px solid #2b1a0e;outline-offset:2px}
 <div class="ov" id="startOv">
   <div class="panel">
     <h1>두더지 운동회</h1>
-    <p style="text-align:center;margin-top:0">두더지 한 마리라도 보물 고구마에 먼저 도착하면 이겨요!</p>
+    <p style="text-align:center;margin-top:0">보물 고구마에 먼저 도착하거나, 상대 두더지가 다 사라지면 이겨요!</p>
     <div class="row"><span style="background:var(--p1)"></span><input id="n1" maxlength="8" value="주황팀"></div>
     <div class="row"><span style="background:var(--p2)"></span><input id="n2" maxlength="8" value="파랑팀"></div>
     <div class="hero" id="hero"></div>
@@ -95,12 +95,13 @@ button:focus-visible{outline:3px solid #2b1a0e;outline-offset:2px}
     <ul>
       <li>두 팀이 두더지 20마리씩 가지고 번갈아 해요.</li>
       <li>내 차례에 <b>카드 뽑기</b>를 눌러요.</li>
-      <li><b>숫자 카드</b>가 나오면 내 두더지 하나를 골라 그만큼 앞으로 가요. 반짝이는 두더지를 누르면 돼요.</li>
-      <li>출발 땅굴의 두더지를 누르면 새 두더지가 길로 나와요.</li>
+      <li><b>숫자 카드</b>가 나오면 반짝이는 두더지를 눌러 그만큼 앞으로 가요.</li>
+      <li>길에 나가 있는 내 두더지가 있으면 <b>그 두더지만</b> 움직일 수 있어요. 없을 때만 땅굴에서 새 두더지가 나와요.</li>
       <li>다른 두더지가 있는 칸은 세지 않고 폴짝 넘어가요.</li>
       <li><b>흔들흔들 카드</b>가 나오면 땅이 흔들려서 구멍 위치가 바뀌어요.</li>
-      <li>열린 구멍에 있거나 들어간 두더지는 쏙 빠져서 출발 땅굴로 돌아가요.</li>
+      <li>열린 구멍에 있거나 들어간 두더지는 쏙 빠져서 <b>사라져요</b>.</li>
       <li>꼭대기 <b>보물 고구마</b>에 먼저 도착하면 승리!</li>
+      <li>두더지가 한 마리도 안 남으면 져요.</li>
     </ul>
     <button class="go" id="helpClose">알겠어요</button>
   </div>
@@ -116,7 +117,7 @@ button:focus-visible{outline:3px solid #2b1a0e;outline-offset:2px}
 
 <script>
 {
-const N = 20, FIN = 20, START = -1, MOLES = 20, HOLES = 3;
+const N = 20, FIN = 20, START = -1, GONE = -2, MOLES = 20, HOLES = 3;
 let STYLE = 'B';
 const COLORS = ['#ff9f1c', '#3fa7ff'];
 const $ = id => document.getElementById(id);
@@ -254,13 +255,21 @@ function drawBoard() {
   drawMoles();
 }
 
-function canMove(m) { return m.p === turn && m.pos < FIN; }
+const onBoard = p => moles.find(m => m.p === p && m.pos >= 0 && m.pos < FIN);
+const alive = p => moles.filter(m => m.p === p && m.pos !== GONE).length;
+const firstStart = p => moles.find(m => m.p === p && m.pos === START);
+// 길에 나간 두더지가 있으면 그 두더지만, 없으면 땅굴의 새 두더지만
+function canMove(m) {
+  if (m.p !== turn) return false;
+  const b = onBoard(m.p);
+  return b ? m === b : m === firstStart(m.p);
+}
 
 function drawMoles() {
   const g = svg.querySelector('#moles');
   // 아래쪽(큰 y) 두더지가 앞으로 오도록 정렬
   const shown = [0, 1].map(p => moles.find(m => m.p === p && m.pos === START));
-  const order = moles.filter(m => m.pos !== START || shown.includes(m)).sort((a, b) => molePos(a).y - molePos(b).y);
+  const order = moles.filter(m => m.pos !== GONE && (m.pos !== START || shown.includes(m))).sort((a, b) => molePos(a).y - molePos(b).y);
   g.innerHTML = order.map(m => {
     const p = molePos(m), sel = phase === 'pick' && canMove(m);
     return `<g class="mole" data-i="${m.id}" style="transform:translate(${p.x}px,${p.y}px)">
@@ -272,7 +281,7 @@ function drawMoles() {
 function setTurnUI() {
   const t = $('turn');
   t.style.background = COLORS[turn];
-  t.textContent = `${names[turn]} 차례!`;
+  t.textContent = moles.length ? `${names[turn]} 차례! (남은 두더지 ${alive(turn)})` : `${names[turn]} 차례!`;
   $('drawBtn').disabled = phase !== 'draw';
 }
 
@@ -300,8 +309,17 @@ async function fall(m) {
   beep(600, .5, 'sine', -450);
   if (el) { el.style.transition = 'transform .5s ease-in'; const p = molePos(m); el.style.transform = `translate(${p.x}px,${p.y + 8}px) scale(.1)`; }
   await sleep(550);
-  m.pos = START;
+  m.pos = GONE;
   drawMoles();
+}
+// 두더지가 0마리가 된 팀은 패배
+function checkOut() {
+  const dead = [0, 1].filter(p => alive(p) === 0);
+  if (!dead.length) return false;
+  $('winText').textContent = dead.length === 2 ? '무승부!' : `${names[1 - dead[0]]} 승리!`;
+  $('winOv').hidden = false; phase = 'over'; setTurnUI();
+  beep(660, .15); setTimeout(() => beep(990, .3), 160);
+  return true;
 }
 
 async function draw() {
@@ -320,12 +338,13 @@ async function draw() {
     drawBoard();
     const fallen = moles.filter(m => m.pos >= 0 && m.pos < FIN && holes.has(m.pos));
     for (const m of fallen) await fall(m);
-    say(fallen.length ? `쏙! 두더지 ${fallen.length}마리가 구멍에 빠졌어요` : '휴~ 아무도 안 빠졌어요');
+    say(fallen.length ? `쏙! 두더지 ${fallen.length}마리가 구멍에 빠져서 사라졌어요` : '휴~ 아무도 안 빠졌어요');
     await sleep(700);
+    if (checkOut()) { busy = false; return; }
     nextTurn();
   } else {
     phase = 'pick'; setTurnUI(); drawMoles();
-    say('반짝이는 두더지를 눌러요');
+    say(onBoard(turn) ? '나가 있는 두더지만 움직일 수 있어요' : '땅굴에서 새 두더지가 나가요. 눌러 주세요');
   }
   busy = false;
 }
@@ -349,7 +368,7 @@ async function pick(id) {
     $('winOv').hidden = false;
     phase = 'over'; setTurnUI(); busy = false; return;
   }
-  if (holes.has(m.pos)) { await fall(m); say('앗! 구멍에 쏙 빠졌어요'); await sleep(500); }
+  if (holes.has(m.pos)) { await fall(m); say('앗! 구멍에 쏙 빠져서 사라졌어요'); await sleep(500); if (checkOut()) { busy = false; return; } }
   else say('');
   busy = false;
   nextTurn();
