@@ -98,6 +98,7 @@ button:focus-visible{outline:3px solid #2b1a0e;outline-offset:2px}
       <li><b>숫자 카드</b>가 나오면 반짝이는 두더지를 눌러 그만큼 앞으로 가요.</li>
       <li>길에 나가 있는 내 두더지가 있으면 <b>그 두더지만</b> 움직일 수 있어요. 없을 때만 땅굴에서 새 두더지가 나와요.</li>
       <li>다른 두더지가 있는 칸은 세지 않고 폴짝 넘어가요.</li>
+      <li>노란 테두리 칸(3, 7, 12번)에 멈추면 <b>사다리</b>를 타고 위 칸(9, 14, 19번)으로 한번에 올라가요.</li>
       <li><b>흔들흔들 카드</b>가 나오면 땅이 흔들려서 구멍 위치가 바뀌어요.</li>
       <li>열린 구멍에 있거나 들어간 두더지는 쏙 빠져서 <b>사라져요</b>.</li>
       <li>꼭대기 <b>보물 고구마</b>에 먼저 도착하면 승리!</li>
@@ -163,9 +164,11 @@ function newDeck() {
   for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
   return d;
 }
+// 사다리: 아래 칸 번호 -> 위 칸 번호 (0부터 셈)
+const LADDERS = {2: 8, 6: 13, 11: 18};
 function randomHoles() {
   const s = new Set();
-  while (s.size < HOLES) s.add(2 + Math.floor(Math.random() * (N - 3)));
+  while (s.size < HOLES) { const k = 2 + Math.floor(Math.random() * (N - 3)); if (!(k in LADDERS)) s.add(k); }
   return s;
 }
 
@@ -237,6 +240,19 @@ function drawBoard() {
       <ellipse cx="${t.x}" cy="${t.y}" rx="27" ry="17" fill="${open ? 'url(#hole)' : '#c98d52'}"/>
       ${open ? `<ellipse cx="${t.x}" cy="${t.y - 12}" rx="24" ry="6" fill="#8a5a2e"/>` : `<text x="${t.x}" y="${t.y + 6}" text-anchor="middle" font-size="15" fill="#7a4f27" font-family="Jua">${i + 1}</text>`}</g>`;
   });
+  // 사다리
+  for (const [a, b] of Object.entries(LADDERS)) {
+    const A = tiles[a], B = tiles[b];
+    const x1 = A.x, y1 = A.y - 12, x2 = B.x, y2 = B.y + 12;
+    const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len, nx = -uy * 9, ny = ux * 9;
+    let rungs = '';
+    for (let d = 10; d < len - 4; d += 13) rungs += `M${x1 + ux * d - nx} ${y1 + uy * d - ny} L${x1 + ux * d + nx} ${y1 + uy * d + ny} `;
+    h += `<g stroke-linecap="round">
+      <path d="${rungs}" stroke="#5a3418" stroke-width="5"/><path d="${rungs}" stroke="#f2c46d" stroke-width="3"/>
+      <path d="M${x1 - nx} ${y1 - ny} L${x2 - nx} ${y2 - ny} M${x1 + nx} ${y1 + ny} L${x2 + nx} ${y2 + ny}" stroke="#5a3418" stroke-width="6"/>
+      <path d="M${x1 - nx} ${y1 - ny} L${x2 - nx} ${y2 - ny} M${x1 + nx} ${y1 + ny} L${x2 + nx} ${y2 + ny}" stroke="#e0a64a" stroke-width="3.5"/></g>
+      <ellipse cx="${A.x}" cy="${A.y}" rx="27" ry="17" fill="none" stroke="#ffd23f" stroke-width="3"/>`;
+  }
   // 보물 고구마
   h += `<g transform="translate(${finPos.x} ${finPos.y})">
     <ellipse cx="10" cy="26" rx="46" ry="16" fill="#7a4f27"/>
@@ -367,6 +383,17 @@ async function pick(id) {
     $('winText').textContent = `${names[m.p]} 승리!`;
     $('winOv').hidden = false;
     phase = 'over'; setTurnUI(); busy = false; return;
+  }
+  if (m.pos in LADDERS) {
+    let top = LADDERS[m.pos];
+    while (top < FIN && moles.some(o => o !== m && o.pos === top)) top++;
+    say(`사다리다! ${top >= FIN ? '보물 고구마' : top + 1 + '번'}까지 한번에 올라가요`);
+    for (let i = 0; i < 4; i++) { beep(500 + i * 120, .1); await sleep(110); }
+    m.pos = top; drawMoles(); await sleep(500);
+    if (m.pos >= FIN) {
+      $('winText').textContent = `${names[m.p]} 승리!`;
+      $('winOv').hidden = false; phase = 'over'; setTurnUI(); busy = false; return;
+    }
   }
   if (holes.has(m.pos)) { await fall(m); say('앗! 구멍에 쏙 빠져서 사라졌어요'); await sleep(500); if (checkOut()) { busy = false; return; } }
   else say('');
