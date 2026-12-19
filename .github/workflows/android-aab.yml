@@ -1,0 +1,41 @@
+name: Android AAB build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - '.github/workflows/android-aab.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: 게임 파일을 앱 안에 넣기
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html manifest.webmanifest icon-192.png icon-512.png android/app/src/main/assets/
+      - name: AAB 빌드(서명 전)
+        working-directory: android
+        run: gradle --no-daemon bundleRelease
+      - name: 초안 릴리스에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="aab-${GITHUB_RUN_NUMBER}"
+          cp android/app/build/outputs/bundle/release/app-release.aab mole-race-unsigned.aab
+          gh release create "$TAG" mole-race-unsigned.aab --draft --target "$GITHUB_SHA" --title "AAB build $GITHUB_RUN_NUMBER" --notes "unsigned build"
